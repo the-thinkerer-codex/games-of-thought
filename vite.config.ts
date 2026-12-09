@@ -12,7 +12,8 @@ function serviceWorker(): Plugin {
       const walk = (d: string): string[] => readdirSync(d).flatMap(f => {
         const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p];
       });
-      const files = walk('dist').filter(f => !f.endsWith('sw.js')).sort();
+      const hostFiles = ['_headers', '_redirects', '.assetsignore', 'wrangler.json'];
+      const files = walk('dist').filter(f => !f.endsWith('sw.js') && !hostFiles.some(h => f.endsWith('/' + h))).sort();
       const hash = createHash('sha256');
       files.forEach(f => hash.update(f).update(readFileSync(f)));
       const list = ['./', ...files.map(f => './' + relative('dist', f))];
