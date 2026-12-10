@@ -11,7 +11,7 @@ export function saveSettings(key: string, model: string) {
 }
 const SYSTEM = 'You are a thoughtful companion inside a personal intellectual playground. Be honest and specific, including about weaknesses. No scores or grades. Never rewrite the person’s work for them. Say when you are unsure, and never invent quotations, sources or etymologies. Answer in plain text without Markdown, under 350 words.';
 
-export async function ask(prompt: string, opt: { image?: string; json?: boolean; signal?: AbortSignal } = {}) {
+export async function ask(prompt: string, opt: { image?: string; json?: boolean; signal?: AbortSignal; system?: string } = {}) {
   const key = getKey();
   if (!key) throw new Error('Add your Groq key in Settings first.');
   const model = opt.image ? VISION_MODEL : getModel();
@@ -23,7 +23,7 @@ export async function ask(prompt: string, opt: { image?: string; json?: boolean;
       body: JSON.stringify({
         model, max_completion_tokens: 2500,
         ...(opt.json ? { response_format: { type: 'json_object' } } : {}),
-        messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: opt.image ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: opt.image } }] : prompt }],
+        messages: [{ role: 'system', content: opt.system ?? SYSTEM }, { role: 'user', content: opt.image ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: opt.image } }] : prompt }],
       }),
     });
   } catch (e) {

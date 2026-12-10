@@ -1,3 +1,4 @@
+import re
 """Browser checks against the production build. Run: npm run preview, then python3 tests/e2e.py"""
 import json, sys, pathlib, tempfile
 from playwright.sync_api import sync_playwright
@@ -34,6 +35,35 @@ with sync_playwright() as p:
     dp=pathlib.Path(tempfile.mkdtemp())/'notes.md'; dp.write_text('# Intro\nsome text here\n# Waves\nthe zorblax effect is here\n')
     g.set_input_files('input[type=file]',str(dp)); g.get_by_label('I may lawfully use').check(); g.get_by_role('button',name='Add document').click(); g.wait_for_selector('text=sections found')
     g.get_by_label('Search your documents').fill('zorblax'); check('document search finds section','Waves' in g.inner_text('main'))
+    # Home: wonder card, rooms, traffic picture, curiosities with a mocked Wikipedia
+    g.goto(U+'#/mathematized'); g.wait_for_selector('.wonder'); check('home has a wonder card and rooms',g.locator('.room').count()>=10 and g.locator('.card').count()>=40)
+    g.get_by_label('Search the questions').fill('jam'); check('search finds by hook and title',g.locator('.card').count()>=1); g.get_by_label('Search the questions').fill('')
+    g.get_by_role('button',name='Why does traffic jam with no accident?').click(); g.wait_for_selector('svg[aria-label^="Space"]'); check('traffic space-time picture renders',g.locator('svg[aria-label^="Space"] rect').count()>20)
+    def wk(route):
+        route.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body='{"title":"Zipf\'s law","description":"Empirical law","extract":"A mocked extract about rank and frequency.","content_urls":{"desktop":{"page":"https://en.wikipedia.org/wiki/Zipf%27s_law"}}}')
+    g.context.route('https://en.wikipedia.org/api/rest_v1/**',wk)
+    g.goto(U+'#/mathematized/curiosities'); g.get_by_role('button',name="Zipf's law").click(); g.wait_for_selector('text=A mocked extract')
+    check('curiosity shows licence and credit','CC BY-SA 4.0' in g.inner_text('main') and 'full history' in g.inner_text('main'))
+    g.get_by_role('button',name='Model this').click(); g.wait_for_selector('text=Prompted by the Wikipedia article'); check('modelled curiosity keeps only title and link',"A mocked extract" not in g.inner_text('main'))
+    import json as _j
+    cand={"candidates":[{"question":"Why does the rank of a word predict how often it appears?","strange":"A few words do most of the work.","fromArticle":"Zipf's law","quantities":[{"name":"rank","unit":"1","role":"input"},{"name":"frequency","unit":"per million","role":"output"}],"modelType":"scaling law","estimate":"Frequency falls roughly as 1/rank.","homeCheck":"Count words on one page of any book.","uncertainty":"The exponent varies by language."}]}
+    def gq(route): route.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body=_j.dumps({"choices":[{"message":{"content":_j.dumps(cand)}}]}))
+    g.context.route('https://api.groq.com/**',gq)
+    g.evaluate("localStorage.setItem('got-groq-key','gsk_test')")
+    g.goto(U+'#/mathematized/curiosities'); g.get_by_role('button',name="Zipf's law").click(); g.wait_for_selector('text=A mocked extract')
+    g.get_by_role('button',name='Find questions').click(); g.wait_for_selector('text=Questions worth modelling')
+    check('engine shows AI label and checklist','unverified' in g.inner_text('main') and '/6' in g.inner_text('main'))
+    g.get_by_role('button',name='Begin this question').click(); g.wait_for_selector('text=Suggested by the curiosity engine')
+    check('notebook seeded with question and labelled notes','rank of a word' in g.inner_text('main') or g.locator('textarea').filter(has_text='rank of a word').count()>=1)
+    g.evaluate("localStorage.removeItem('got-groq-key')")
+    g.goto(U+'#/mathematized/pylab?l=doubling'); g.wait_for_selector('textarea'); g.get_by_role('button',name='Run',exact=True).click(); g.wait_for_selector('pre[aria-label="Console output"]',timeout=60000)
+    check('python lesson runs real Python','Days to pass a million: 20' in g.inner_text('main'))
+    g.goto(U+'#/mathematized/pylab?l=cooling'); g.wait_for_selector('textarea'); g.get_by_role('button',name='Run',exact=True).click(); g.wait_for_selector('svg.plot',timeout=60000); check('simulate() result is plotted',g.locator('svg.plot path').count()>=1)
+    g.locator('textarea').fill('print(1/0)'); g.get_by_role('button',name='Run',exact=True).click(); g.wait_for_selector('text=ZeroDivisionError',timeout=60000); check('python errors are shown plainly',True)
+    g.goto(U+'#/mathematized'); g.get_by_role('button',name='Model something of your own').click(); g.get_by_text('5. Mathematise').click(); g.get_by_text('Formal model card, then Python').click()
+    for n,v in [('State variables','T | C | 90'),('Parameters','k | 1/min | 0.07 | fit\nTroom | C | 20 | room'),('Equations','dT/dt = -k*(T - Troom)'),('Time step and number of steps','1 | 60')]: g.get_by_role('textbox',name=re.compile('^'+n)).fill(v)
+    g.get_by_role('button',name='Make Python from my card').click(); g.get_by_role('button',name='Run',exact=True).click(); g.wait_for_selector('pre[aria-label="Console output"]',timeout=60000); check('model card becomes running Python','Final values' in g.locator('pre[aria-label="Console output"]').inner_text())
+    g.get_by_role('textbox',name=re.compile('^Equations')).fill('dT/dt = -k*(T - Tx)'); g.get_by_role('button',name='Make Python from my card').click(); check('model card names what is undefined','Tx' in g.locator('[role=alert]').first.inner_text())
     g.goto(U+'#/mathematized/network'); check('network lists concepts','Angular momentum' in g.inner_text('main'))
     # Psychodrama
     g.goto(U+'#/psychodrama'); g.get_by_role('button',name='Eveline').click(); g.get_by_role('button',name='Continue: First').click(); g.get_by_label('Your first interpretation').fill('my-first-view')

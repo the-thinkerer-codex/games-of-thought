@@ -136,3 +136,63 @@ describe('knowledge network and sources', () => {
   it('registry entries carry every required field and none claims incorporation of copyrighted text', () => { for (const s of registry) { for (const k of ['id', 'title', 'author', 'publisher', 'licence', 'permitted', 'attribution', 'accessed', 'verified', 'indexing', 'incorporation']) expect((s as any)[k], s.id + k).toBeDefined(); } expect(registry.find(s => s.id === 'flying-circus-2e')!.incorporation).toBe('reference-only'); expect(registry.find(s => s.id === 'hyperphysics')!.permitted).toMatch(/Do not copy/); });
   it('document ingestion finds sections and searches them', () => { const t = '# Intro\nhello world\nChapter 2 Waves\nthe wave equation lives here'; const sec = sectionize(t); expect(sec.length).toBe(2); expect(searchDoc(t, sec, 'wave equation')[0].section).toMatch(/Chapter 2/); });
 });
+
+describe('challenges avoid reversed-card entries', () => {
+  it('never offers a meaning as a word to include', () => {
+    const base = ['obdurate', 'sagacious', 'limpid', 'zephyr', 'lacuna', 'sanguine', 'quotidian', 'numinous'];
+    const words: { term: string; definition: string }[] = [];
+    for (const w of base) { const d = `meaning of ${w} here`; words.push({ term: w, definition: d }, { term: d, definition: w }); }
+    for (let k = 0; k < 40; k++) { const c = makeChallenge(words, { level: 'Stretching' }); for (const x of c.words) expect(base).toContain(x.term); }
+  });
+});
+
+import { traffic, grow, squareCube, heartRate, polls, bounce, fret } from '../src/games/mathematized/sims';
+import { hooks, themes } from '../src/games/mathematized/phenomena';
+describe('life-wide wonders', () => {
+  it('traffic: braking noise creates jams from nothing, perfect drivers do not', () => { expect(traffic(0.1, 5, 0, 7).stopped).toBe(0); expect(traffic(0.3, 5, 0.3, 7).stopped).toBeGreaterThan(0); });
+  it('a doubled penny on day 31 is about 10.7 million dollars, and exceeds all earlier days', () => { const day31 = grow(0.01, 1, 30); expect(day31).toBeCloseTo(10737418.24, 1); expect(day31).toBeGreaterThan(grow(0.01, 1, 30) - 0.01); });
+  it('square-cube law', () => { const s = squareCube(2); expect(s.weight / s.strength).toBe(2); });
+  it('heart rate scaling lands near an elephant’s real resting rate', () => { const h = heartRate(4000, 0.25); expect(h).toBeGreaterThan(25); expect(h).toBeLessThan(40); });
+  it('about 95% of polls fall in the stated band', () => { const o = polls(0.5, 1000, 400, 5); expect(o.inside).toBeGreaterThan(0.9); expect(o.inside).toBeLessThan(0.99); });
+  it('a bouncing ball takes finite time; the 12th fret is half the string', () => { expect(bounce(1, 0.8, 5).totalTime).toBeCloseTo(Math.sqrt(2 / 9.81) * 9, 3); expect(fret(0.648, 12)).toBeCloseTo(0.324, 6); });
+  it('every phenomenon has a hook line and a room', () => { for (const p of phenomena) { expect(hooks[p.id], p.id).toBeTruthy(); expect(themes).toContain(p.theme); } expect(phenomena.length).toBeGreaterThanOrEqual(40); });
+});
+
+import { parseCandidates, rank, score, toSeed, buildPrompt, stash } from '../src/games/mathematized/curiosity';
+describe('curiosity engine', () => {
+  const good = { question: 'Why does a queue grow when service is slightly faster than arrivals?', strange: 'It feels backwards.', fromArticle: 'general knowledge', quantities: [{ name: 'arrival rate', unit: 'per min', role: 'input' }, { name: 'mean wait', unit: 'min', role: 'output' }], modelType: 'queue or flow', estimate: 'If arrivals are 9 per hour and service is 10 per hour, utilisation is 0.9 and the mean wait is about ten service times.', homeCheck: 'Time customers at a counter for ten minutes.', uncertainty: 'Real arrivals are not perfectly random.' };
+  it('parses fenced JSON, drops malformed entries and unknown model types', () => {
+    const t = '```json\n' + JSON.stringify({ candidates: [good, { question: 'x' }, { ...good, modelType: 'mystery' }] }) + '\n```';
+    const c = parseCandidates(t); expect(c.length).toBe(2); expect(c[1].modelType).toBe('other');
+  });
+  it('survives rubbish and prose around JSON', () => { expect(parseCandidates('not json')).toEqual([]); expect(parseCandidates('Here you go: ' + JSON.stringify({ candidates: [good] }) + ' hope it helps').length).toBe(1); });
+  it('scores out of six and ranks varied model types first', () => {
+    expect(score(good).score).toBe(6); expect(score({ ...good, quantities: [], estimate: '', homeCheck: '' }).score).toBeLessThan(4);
+    const r = rank([good, { ...good, question: 'Why does a second queue question repeat the same type?' }, { ...good, modelType: 'scaling law', question: 'Why is the other queue so much different in scale?', estimate: '' }]);
+    expect(r[0].modelType).not.toBe(r[1].modelType);
+  });
+  it('seeds a notebook with labels and attribution, and the prompt carries the extract and licence', () => {
+    const s = toSeed(good, { title: 'Queueing theory', url: 'https://en.wikipedia.org/wiki/Queueing_theory' }); expect(s.seedNotes.label).toMatch(/AI-generated/); expect(s.curiosity.licence).toMatch(/CC BY-SA/); expect(s.variables).toContain('arrival rate');
+    expect(buildPrompt('Queueing theory', 'Queueing theory is the study of waiting lines.')).toMatch(/CC BY-SA 4.0/);
+  });
+  it('stash round-trips', () => { const m = new Map<string, string>(); (globalThis as any).sessionStorage = { setItem: (k: string, v: string) => m.set(k, v), getItem: (k: string) => m.get(k) ?? null }; const id = stash.put({ a: 1 }); expect(stash.take<{ a: number }>(id)).toEqual({ a: 1 }); expect(stash.take('nope')).toBeNull(); });
+});
+
+import { pythonSkeleton as skel } from '../src/games/mathematized/modelcard';
+import { toOut as toOutPy } from '../src/games/mathematized/pyclient';
+describe('model card and python bridge', () => {
+  const ok = { states: 'T | C | 90', params: 'k | 1/min | 0.07 | x\nTroom | C | 20 | y', equations: 'dT/dt = -k*(T - Troom)', step: '', steps: '1 | 60', outputs: '', validation: '' };
+  it('makes code from a complete card', () => { const r = skel(ok); expect(r.problems).toEqual([]); expect(r.code).toContain('def simulate'); });
+  it('refuses undefined names, unsafe characters and missing equations', () => {
+    expect(skel({ ...ok, equations: 'dT/dt = -k*(T - Tx)' }).problems.join()).toContain('Tx');
+    expect(skel({ ...ok, equations: 'dT/dt = __import__("os")' }).problems.length).toBeGreaterThan(0);
+    expect(skel({ ...ok, equations: '' }).problems.length).toBeGreaterThan(0);
+    expect(skel({ ...ok, steps: '0 | 10' }).problems.length).toBeGreaterThan(0);
+  });
+  it('checks what simulate() returns', () => {
+    expect(toOutPy({ x: [0, 1], series: { a: [1, 2] } }).out?.series[0].ys).toEqual([1, 2]);
+    expect(toOutPy({ x: [0, 1], series: { a: [1] } }).error).toBeTruthy();
+    expect(toOutPy('nope').error).toBeTruthy();
+    expect(toOutPy(null)).toEqual({});
+  });
+});

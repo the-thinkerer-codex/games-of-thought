@@ -38,6 +38,15 @@ Restore merges and never overwrites.
 ## v0.3 changes
 
 - **Wordiverse**: rhetorical library expanded to 83 figures in 15 groups, organised after Silva Rhetoricae (Gideon O. Burton, Brigham Young University, rhetoric.byu.edu; text licensed CC BY 3.0). Examples are original. Anki imports take only the Front field as the word; reversed cards are detected and skipped, with a field-selection option.
-- **Life Mathematized**: 21 original phenomena, 38 concepts, 12 original simulations plus the 5 earlier models, an eight-stage flexible investigation, 12 contextual companion actions, a source registry (Sources page), a knowledge network (concept pages) and a local document pathway for text you may lawfully use.
+- **Life Mathematized**: 21 original phenomena, about 50 concepts, 12 original simulations plus the 5 earlier models, an eight-stage flexible investigation, 12 contextual companion actions, a source registry (Sources page), a knowledge network (concept pages) and a local document pathway for text you may lawfully use.
 - Original questions only. Nothing is copied from, or attributed to, *The Flying Circus of Physics* or any other book. PhET and HyperPhysics are links only.
 - Database schema v2 adds a local `docs` table; older data is untouched.
+
+
+## v0.4 changes: curiosity engine and Python workshop
+
+- **Curiosity engine** (Life Mathematized → Curiosities): fetches a Wikipedia summary live (credit, CC BY-SA 4.0 licence and history link shown, never stored). With your own Groq key, "Find questions in this" sends that summary to Groq and returns candidate questions to model. They are AI-generated and unverified; the "ready to model" score is a checklist, not a measure of interest. "Begin this question" opens a notebook seeded with the question, variables and labelled notes.
+- **Formal model card** (Mathematise stage): state variables, parameters with sources, equations, method, outputs, validation plan. "Make Python from my card" generates a plain Euler-method simulation, refusing anything undefined or unsafe.
+- **Python workshop** (`#/mathematized/pylab`): six lessons, plus an editor inside each notebook (saved and backed up). Python (Pyodide) runs in the browser in a separate thread, stops after 20 s, and works offline after the first use (about 12 MB, kept in its own `py-runtime` cache).
+- Pyodide is self-hosted from `dist/pyodide-v<version>/` (copied by `vite.config.ts` from `node_modules/pyodide`), not precached.
+- Tests: 52 unit (plus a real-Python test of the lessons), 80 browser checks.

@@ -3,7 +3,7 @@
 import { rng } from './math';
 
 export interface Series { name: string; xs: number[]; ys: number[]; dashed?: boolean }
-export interface Out { series: Series[]; x: string; y: string; readout: string[] }
+export interface Out { series: Series[]; x: string; y: string; readout: string[]; grid?: { rows: number[][]; cols: number; max: number } }
 export type P = Record<string, number>;
 export interface PhysSim {
   id: string; name: string; equation: string; idealisations: string[];
@@ -68,6 +68,44 @@ export const doppler = (f: number, c: number, v: number, d: number, t: number) =
 /** Primary rainbow: deviation of a ray with incidence i (one internal reflection). */
 export const rainbowDev = (iDeg: number, n: number) => { const i = iDeg * Math.PI / 180, r = Math.asin(Math.sin(i) / n); return 180 + 2 * iDeg - 4 * r * 180 / Math.PI; };
 
+
+/** Nagel–Schreckenberg traffic on a ring road. Cells hold -1 (empty) or a car's speed. Returns the space-time history. */
+export function traffic(density: number, vmax: number, pSlow: number, seed: number, L = 120, T = 110) {
+  const r = rng(seed); const n = Math.max(1, Math.round(density * L)); let road = new Array<number>(L).fill(-1);
+  const idx = Array.from({ length: L }, (_, i) => i).sort(() => r() - 0.5).slice(0, n); idx.forEach(i => (road[i] = 0));
+  const hist: number[][] = []; let flow = 0, speedSum = 0, steps = 0;
+  for (let t = 0; t < T; t++) {
+    hist.push([...road]); const next = new Array<number>(L).fill(-1);
+    for (let i = 0; i < L; i++) { if (road[i] < 0) continue; let v = Math.min(road[i] + 1, vmax); let gap = 0; while (gap < v && road[(i + gap + 1) % L] < 0) gap++; v = Math.min(v, gap); if (v > 0 && r() < pSlow) v--; next[(i + v) % L] = v; if (t > T / 2) { speedSum += v; steps++; } }
+    road = next;
+  }
+  const mean = steps ? speedSum / steps : 0; flow = (n / L) * mean; const stopped = road.filter(v => v === 0).length;
+  return { hist, cars: n, mean, flow, stopped };
+}
+/** Value after k periods of growth at a given rate per period. */
+export const grow = (start: number, rate: number, k: number) => start * Math.pow(1 + rate, k);
+/** Square–cube law: strength ∝ L², weight ∝ L³, surface/volume ∝ 1/L. */
+export const squareCube = (scale: number) => ({ strength: scale ** 2, weight: scale ** 3, strengthPerWeight: 1 / scale, surfacePerVolume: 1 / scale });
+/** Heart rate scaling from a mouse reference: HR ∝ M^(−b) with b ≈ 0.25 (an empirical regularity, not an exact law). */
+export const heartRate = (massKg: number, b: number, mouseKg = 0.025, mouseBpm = 600) => mouseBpm * Math.pow(massKg / mouseKg, -b);
+/** Lotka–Volterra predator–prey, RK4. */
+export function predPrey(a: number, b: number, d: number, g: number, x0: number, y0: number, T = 60, dt = 0.01) {
+  const f = (x: number, y: number) => [a * x - b * x * y, d * x * y - g * y]; let x = x0, y = y0; const ts: number[] = [], xs: number[] = [], ys: number[] = [];
+  for (let t = 0; t <= T; t += dt) { if (Math.round(t / dt) % 10 === 0) { ts.push(t); xs.push(x); ys.push(y); } const k1 = f(x, y), k2 = f(x + dt / 2 * k1[0], y + dt / 2 * k1[1]), k3 = f(x + dt / 2 * k2[0], y + dt / 2 * k2[1]), k4 = f(x + dt * k3[0], y + dt * k3[1]); x += dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]); y += dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]); }
+  return { ts, xs, ys, smallPeriod: 2 * Math.PI / Math.sqrt(a * g) };
+}
+/** Repeated polls of size n from a population with true share p. */
+export function polls(p: number, n: number, count: number, seed: number) {
+  const r = rng(seed); const est: number[] = [];
+  for (let k = 0; k < count; k++) { let c = 0; for (let i = 0; i < n; i++) if (r() < p) c++; est.push(c / n); }
+  const se = Math.sqrt(p * (1 - p) / n); const inside = est.filter(e => Math.abs(e - p) <= 1.96 * se).length / count;
+  return { est: [...est].sort((a, b) => a - b), se, inside };
+}
+/** Bouncing ball with restitution e: heights shrink as e², yet the total time to rest is finite. */
+export const bounce = (h0: number, e: number, n: number) => ({ heights: Array.from({ length: n + 1 }, (_, k) => h0 * Math.pow(e, 2 * k)), totalTime: Math.sqrt(2 * h0 / G) * (1 + e) / (1 - e) });
+/** Equal-temperament fret positions: distance from the nut to fret n on a string of length L. */
+export const fret = (L: number, n: number) => L * (1 - Math.pow(2, -n / 12));
+
 const out = (series: Series[], x: string, y: string, readout: string[]): Out => ({ series, x, y, readout });
 export const physSims: PhysSim[] = [
   { id: 'pendulum', name: 'Pendulum', equation: 'θ″ = −(g/L) sin θ − c θ′ ; small angles: T ≈ 2π√(L/g)',
@@ -118,6 +156,39 @@ export const physSims: PhysSim[] = [
     idealisations: ['Spherical drops, one internal reflection', 'Geometric optics (no diffraction, so no supernumerary bows)', 'Single refractive index per colour'],
     params: [{ k: 'n', label: 'Refractive index of water', min: 1.32, max: 1.36, step: 0.001, def: 1.333 }],
     run: p => { const is = lin(30, 85, 200); const D = is.map(i => rainbowDev(i, p.n)); const m = Math.min(...D); const im = is[D.indexOf(m)]; return out([{ name: 'deviation D', xs: is, ys: D }], 'incidence angle i (°)', 'deviation D (°)', [`Minimum deviation ${m.toFixed(1)}° at i ≈ ${im.toFixed(1)}°, so the bow is ${(180 - m).toFixed(1)}° from the antisolar point`, 'Rays pile up near the minimum: that concentration is the bright bow.', 'Try n = 1.331 (red) and 1.343 (violet): red lies outside violet.']); } },
+
+  { id: 'traffic', name: 'Traffic on a ring road', equation: 'Each car: speed up by 1, never exceed the gap ahead, slow by 1 with probability p',
+    idealisations: ['Single lane, no overtaking, no entries or exits', 'Cars move in whole cells at whole time steps', 'Identical cars; random slowing stands for imperfect drivers'],
+    params: [{ k: 'd', label: 'Car density', min: 0.05, max: 0.6, step: 0.01, def: 0.2 }, { k: 'v', label: 'Top speed (cells/step)', min: 2, max: 8, step: 1, def: 5 }, { k: 'p', label: 'Chance of needless braking', min: 0, max: 0.5, step: 0.01, def: 0.2 }, { k: 'seed', label: 'Random seed', min: 1, max: 50, step: 1, def: 7 }],
+    run: p => { const o = traffic(p.d, p.v, p.p, p.seed); return { series: [{ name: 'mean speed (cells/step)', xs: o.hist.map((_, i) => i), ys: o.hist.map(row => { const c = row.filter(v => v >= 0); return c.length ? c.reduce((a, b) => a + b, 0) / c.length : 0; }) }], x: 'time step', y: 'mean speed', grid: { rows: o.hist, cols: 120, max: p.v }, readout: [`${o.cars} cars; flow ≈ ${o.flow.toFixed(3)} cars per cell per step; ${o.stopped} stopped at the end`, 'The picture shows time running downward: dark clumps drifting up-left are jams moving backward while every car moves forward.', 'Set braking to 0 on a sparse road (density below about 1/(top speed + 1)) and the jams dissolve. On a crowded road they persist even with perfect drivers.'] }; } },
+  { id: 'doubling', name: 'Repeated growth', equation: 'value = start × (1 + r)^k;  doubling time = ln 2 / ln(1 + r) ≈ 0.69/r',
+    idealisations: ['Constant rate each period', 'No withdrawals or limits', 'Smooth compounding at each whole period'],
+    params: [{ k: 's', label: 'Start', min: 0.01, max: 10, step: 0.01, def: 0.01 }, { k: 'r', label: 'Growth per period (1 = 100%)', min: 0.01, max: 1, step: 0.01, def: 1 }, { k: 'k', label: 'Periods', min: 5, max: 60, step: 1, def: 31 }],
+    run: p => { const ks = Array.from({ length: p.k + 1 }, (_, i) => i); const v = ks.map(i => grow(p.s, p.r, i)); return out([{ name: 'value', xs: ks, ys: v }], 'period', 'value', [`After ${p.k} periods: ${v.at(-1)!.toLocaleString(undefined, { maximumFractionDigits: 2 })}`, `Doubling time: ${(Math.log(2) / Math.log(1 + p.r)).toFixed(2)} periods; the 72 rule says ${(72 / (p.r * 100)).toFixed(2)}`, 'The final value is a large part of everything that came before it combined (for r = 1, it exceeds it).']); } },
+  { id: 'squarecube', name: 'The square–cube law', equation: 'strength ∝ L², weight ∝ L³ ⇒ strength per weight ∝ 1/L',
+    idealisations: ['Geometrically similar bodies (same shape, scaled up)', 'Strength proportional to cross-section area', 'Same materials'],
+    params: [{ k: 'L', label: 'Scale factor up to', min: 2, max: 100, step: 1, def: 30 }],
+    run: p => { const ls = Array.from({ length: 100 }, (_, i) => 1 + (p.L - 1) * i / 99); return out([{ name: 'strength per weight (size 1 = 1)', xs: ls, ys: ls.map(l => squareCube(l).strengthPerWeight) }], 'size factor L', 'strength ÷ weight', [`Scaled ${p.L}× in every direction: weight ×${(p.L ** 3).toLocaleString()}, strength ×${(p.L ** 2).toLocaleString()}`, `Strength per unit weight falls to ${(100 / p.L).toFixed(1)}% of the small animal’s`, 'Real animals change shape as they grow (thicker legs); this is the pure-scaling baseline.']); } },
+  { id: 'kleiber', name: 'Heart rate across animal sizes', equation: 'heart rate ∝ M^(−b), with b ≈ 1/4 (empirical)',
+    idealisations: ['Resting rate of adult mammals', 'A single exponent, though the fit varies by data set', 'Rough reference of 600 beats/min for a 25 g mouse'],
+    params: [{ k: 'b', label: 'Exponent b', min: 0.1, max: 0.5, step: 0.01, def: 0.25 }],
+    run: p => { const ls = Array.from({ length: 60 }, (_, i) => -1.6 + i * (5.2 / 59)); return out([{ name: 'heart rate (beats/min)', xs: ls, ys: ls.map(l => heartRate(Math.pow(10, l), p.b)) }], 'log₁₀ mass (kg)', 'beats per minute', [`Cat (4 kg): ≈ ${heartRate(4, p.b).toFixed(0)}; human (70 kg): ≈ ${heartRate(70, p.b).toFixed(0)}; elephant (4000 kg): ≈ ${heartRate(4000, p.b).toFixed(0)}`, 'With b = 0.25 the mouse-to-elephant extrapolation lands near the real resting values. Try other exponents and compare with your own pulse.']); } },
+  { id: 'predprey', name: 'Predators and prey', equation: 'x′ = ax − bxy,  y′ = dxy − gy',
+    idealisations: ['Prey grow without limit when there are no predators', 'Predators eat at a rate proportional to meetings', 'Well-mixed, no delays or hiding places'],
+    params: [{ k: 'a', label: 'Prey growth a', min: 0.2, max: 1.5, step: 0.05, def: 0.8 }, { k: 'b', label: 'Predation b', min: 0.2, max: 1.5, step: 0.05, def: 0.4 }, { k: 'd', label: 'Predator gain d', min: 0.1, max: 1, step: 0.05, def: 0.2 }, { k: 'g', label: 'Predator death g', min: 0.2, max: 1.5, step: 0.05, def: 0.6 }],
+    run: p => { const o = predPrey(p.a, p.b, p.d, p.g, 3, 1.5); return out([{ name: 'prey', xs: o.ts, ys: o.xs }, { name: 'predators', xs: o.ts, ys: o.ys }], 'time', 'population (arb.)', [`Small-oscillation period ≈ ${o.smallPeriod.toFixed(1)}`, 'The predator peak lags the prey peak. This is the model’s claim; real populations also have food limits, disease and migration.']); } },
+  { id: 'sampling', name: 'How many people must you ask?', equation: 'standard error = √(p(1−p)/n); ≈95% of polls fall within ±1.96 SE',
+    idealisations: ['A truly random sample, with honest answers', 'Large population relative to the sample', 'One yes/no question'],
+    params: [{ k: 'p', label: 'True share saying yes', min: 0.2, max: 0.8, step: 0.01, def: 0.5 }, { k: 'n', label: 'People asked', min: 20, max: 4000, step: 20, def: 1000 }, { k: 'seed', label: 'Random seed', min: 1, max: 50, step: 1, def: 3 }],
+    run: p => { const o = polls(p.p, p.n, 200, p.seed); const xs = o.est.map((_, i) => i); return out([{ name: '200 polls, sorted', xs, ys: o.est }, { name: 'true share + 1.96 SE', xs, ys: xs.map(() => p.p + 1.96 * o.se), dashed: true }, { name: 'true share − 1.96 SE', xs, ys: xs.map(() => p.p - 1.96 * o.se), dashed: true }], 'poll (sorted)', 'estimated share', [`Margin of error ±${(196 * o.se).toFixed(1)} points; ${(o.inside * 100).toFixed(0)}% of the 200 polls fell inside the band`, 'Quadruple the people to halve the margin; going from 1,000 to 4,000 buys much less than from 100 to 400.', 'Honest sampling is the hard part; this idealisation assumes it away.']); } },
+  { id: 'bounce', name: 'A bouncing ball', equation: 'height after k bounces = h₀ e^(2k);  total time = √(2h₀/g) · (1 + e)/(1 − e)',
+    idealisations: ['Constant coefficient of restitution e', 'Vertical motion only', 'No air drag'],
+    params: [{ k: 'h', label: 'Drop height', min: 0.2, max: 3, step: 0.1, def: 1, unit: 'm' }, { k: 'e', label: 'Restitution e', min: 0.3, max: 0.95, step: 0.01, def: 0.8 }],
+    run: p => { const o = bounce(p.h, p.e, 20); const ks = o.heights.map((_, i) => i); const small = o.heights.findIndex(h => h < 0.001); return out([{ name: 'rebound height (m)', xs: ks, ys: o.heights }], 'bounce number', 'height (m)', [`Infinitely many bounces, but total time only ${o.totalTime.toFixed(2)} s`, small < 0 ? 'Still above 1 mm after 20 bounces.' : `Rebounds drop below 1 mm after bounce ${small}`, 'In real life the bounces become too small to be bounces first: the ball settles.']); } },
+  { id: 'frets', name: 'Where the frets go', equation: 'distance from nut to fret n = L (1 − 2^(−n/12))',
+    idealisations: ['Equal temperament: each semitone multiplies frequency by 2^(1/12)', 'Ideal string; string stiffness and tension shift pitch slightly', 'Fret wire thickness ignored'],
+    params: [{ k: 'L', label: 'Scale length', min: 0.5, max: 0.7, step: 0.001, def: 0.648, unit: 'm' }],
+    run: p => { const ns = Array.from({ length: 25 }, (_, i) => i); return out([{ name: 'distance from nut (m)', xs: ns, ys: ns.map(n => fret(p.L, n)) }], 'fret number', 'distance (m)', [`First fret ${(fret(p.L, 1) * 100).toFixed(2)} cm from the nut; 12th fret ${(fret(p.L, 12) * 100).toFixed(2)} cm, exactly half the string`, 'Each step covers a smaller distance than the last, because each multiplies the sounding length by the same fraction.']); } },
 ];
 export const simById = (id: string) => physSims.find(s => s.id === id);
 export const defaults = (s: PhysSim): P => Object.fromEntries(s.params.map(q => [q.k, q.def]));
