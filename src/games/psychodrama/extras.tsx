@@ -1,23 +1,9 @@
 import { useEffect, useState } from 'react';
 import { db, type Encounter } from '../../core/db';
-import { Head } from '../../ui/kit';
-import { byId, FRAMEWORK_CITE, groups, ingredients, inGroup } from './ingredients';
+import { Head, useMine } from '../../ui/kit';
+import { byId, groups, ingredients, inGroup } from './ingredients';
 import { aggregate, topN, type CharProfile } from './profile';
 import { gradePick, vignettes } from './primer';
-
-export function Guide() {
-  return <><Head title="The framework" line="Stories as mixtures of motivational ingredients." /><a className="back" href="#/psychodrama">← Back</a>
-    <p>The Motivational-Ingredient Framework proposes that stories hold our attention because they carry cues that switch on evolved motivational mechanisms: fear of a predator, the pull of a mate, anger at a cheat, tenderness toward a child. Each feature that does this is an <b>ingredient</b>, and a story is a mix of them. The authors catalogue the ingredients in six groups and rate works for how much of each they contain.</p>
-    <p>In this game you use the ingredients as a <b>vocabulary for reading</b>: what moves this character in this moment, and what does the scene stir in me? That is an interpretation, not a measurement, and two careful readers can differ.</p>
-    <section className="room"><h2>Read this first</h2><ul>
-      <li>The ingredient names and groups here follow the authors’ <b>April 2025 preprint (44 ingredients)</b>. The published paper lists <b>48</b> in the same six groups, and I could not read the four additions. Treat this list as a close but possibly incomplete version.</li>
-      <li>The one-line meanings and the “look for” cues are <b>my own wording</b> as teaching aids. They are not the authors’ codebook. For their exact definitions, go to the paper and its site.</li>
-      <li>The authors’ site notes that its scores for most works are language-model outputs and may be wrong; only the works in their paper’s Table 2 were checked by the authors. Nothing here is an answer key either.</li>
-      <li>An ingredient is not a diagnosis of a character, and a character’s stated reason may differ from what the story engages.</li></ul></section>
-    {groups.map(g => <section key={g.id}><h2>{g.id} <small className="muted">{inGroup(g.id).length}</small></h2><p className="muted">{g.blurb}</p>
-      <ul className="rows">{inGroup(g.id).map(i => <li key={i.id}><div className="row"><b>{i.name}</b><span>{i.means}</span><small>Look for: {i.lookFor.join('; ')}.</small></div></li>)}</ul></section>)}
-    <p><small>{FRAMEWORK_CITE}. Home site: <a href="https://motivational-ingredients.com/" target="_blank" rel="noopener noreferrer">motivational-ingredients.com</a>.</small></p></>;
-}
 
 const bar = (v: number, max: number) => <span aria-hidden style={{ display: 'inline-block', height: '.6rem', width: `${Math.max(2, (v / (max || 1)) * 100)}%`, background: 'var(--accent)', borderRadius: 3 }} />;
 export function Characters({ bookId }: { bookId: string }) {
@@ -55,3 +41,13 @@ export function Primer({ e, update }: { e: Encounter; update: (p: any) => void }
       <div className="bar"><button className="primary" onClick={() => update({ data: { i: i + 1 } })}>{i === vignettes.length - 1 ? 'Finish' : 'Next example →'}</button></div></>}</>;
 }
 export const _all = ingredients;
+
+/** Every psychodrama record, with a way to delete it. Deleting also removes it from the Archive of Wonder. */
+export function Readings() {
+  const list = useMine('psychodrama'), [gone, setGone] = useState<string[]>([]);
+  const shown = list.filter(e => !gone.includes(e.id));
+  if (!shown.length) return null;
+  return <section><h2>Your readings</h2><ul className="rows">{shown.slice(0, 40).map(e => <li key={e.id} style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}>
+    <a href={`#/psychodrama/${e.id}`} style={{ flex: 1 }}><b>{e.title}</b><span>{e.activity} · {new Date(e.updatedAt).toLocaleDateString()}{e.kept ? ' · kept' : ''}</span></a>
+    <button aria-label={`Delete ${e.title}`} onClick={async () => { if (confirm(`Delete “${e.title}” and everything you wrote in it? ${e.kept ? 'It will also leave the Archive of Wonder. ' : ''}This cannot be undone.`)) { await db.encounters.delete(e.id); setGone(g => [...g, e.id]); } }}>Delete</button></li>)}</ul></section>;
+}

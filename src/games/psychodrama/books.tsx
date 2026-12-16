@@ -39,7 +39,7 @@ export function BookPage({ id }: { id: string }) {
   if (!b) return <p>That book is not in your library. <a href="#/psychodrama">Back</a></p>;
   const start = (i: number) => done[i] ? go(`/psychodrama/${done[i].enc}`) : open('psychodrama', { b: id, ch: String(i) });
   return <><Head title={b.title} line={b.author || 'Unknown author'} /><a className="back" href="#/psychodrama">← Back</a>
-    <div className="bar"><a className="chip" href={`#/psychodrama/characters?b=${id}`}>Character profiles</a><a className="chip" href="#/psychodrama/guide">The framework</a>
+    <div className="bar"><a className="chip" href={`#/psychodrama/characters?b=${id}`}>Character profiles</a><a className="chip" href="#/psychodrama/guide">Learn the framework</a>
       <button onClick={async () => { if (confirm(`Remove “${b.title}” from this device? Your readings stay, but the text is deleted.`)) { await db.docs.delete(id); go('/psychodrama'); } }}>Remove book</button></div>
     <p className="muted"><small>Text from Project Gutenberg, kept on this device only. Choose a section, read it in passages, and name what moves each character.</small></p>
     <ol className="rows" style={{ listStyle: 'none', padding: 0 }}>{b.sections.map((s, i) => <li key={i}><button className="row" onClick={() => start(i)}><b>{s.title || `Section ${i + 1}`}</b><span>{done[i] ? `${done[i].n} readings locked · continue` : 'Not started'}</span></button></li>)}</ol></>;

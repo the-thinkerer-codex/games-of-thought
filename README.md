@@ -68,3 +68,10 @@ Restore merges and never overwrites.
 - **Framework guide and practice primer** (11 original vignettes with obvious cues, each graded as "one defensible reading").
 - The earlier case studies remain, under "Earlier case studies", and old encounters still open.
 - **Framework source and caveat.** Dubourg, Thouzeau, Beuchot, Bonard, Boyer, Chevallier, Clasen, … & Baumard (2026), *Carving Stories at Their Natural Joints*, Psychological Review. Names and groups follow the authors' April 2025 preprint (44 ingredients); the published paper has 48 and its four additions are not yet included. Definitions and cues are original wording. Edit `src/games/psychodrama/ingredients.ts` to complete the list.
+
+## v0.6.1: Psychodrama fixes and the Learn page
+
+- Fixed the name/definition spacing in the ingredient lists.
+- Delete: a single passage's reading, a whole section's readings (reader), or any psychodrama record from the home page list (Deleting a kept record also removes it from the Archive of Wonder).
+- **Learn the framework** (tabs: idea, how to read with a worked example, the six groups, all ingredients, what is missing, sources).
+- Four ingredients reported in later papers using the 48-ingredient list are included and marked * (affiliation, explanation-seeking, parental protection, parental investment). They are not confirmed against the paper's Table 1; at least one more Self ingredient is unidentified. See the "What is missing" tab.

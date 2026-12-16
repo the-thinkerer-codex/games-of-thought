@@ -4,8 +4,9 @@
 // NAMES and GROUPS follow the authors' April 2025 preprint (44 ingredients). The published paper lists 48, in the same six groups
 // (Self 11, Threats 5, Cooperation 17, Competition 4, Mating 7, Kin 4), and I could not read the four additions. Definitions and
 // "look for" cues below are my own wording, not the authors' text, and are teaching aids rather than their codebook.
+// Four more (marked status: 'reported') are named in later papers that use the 48-ingredient list; see the Learn page.
 export type Group = 'Self' | 'Threats' | 'Cooperation' | 'Competition' | 'Mating' | 'Kin';
-export interface Ingredient { id: string; name: string; group: Group; means: string; lookFor: string[] }
+export interface Ingredient { id: string; name: string; group: Group; means: string; lookFor: string[]; status?: 'reported' }
 export const groups: { id: Group; blurb: string }[] = [
   { id: 'Self', blurb: 'Looking after your own body, knowledge and future.' },
   { id: 'Threats', blurb: 'Keeping away from things that can hurt or contaminate you.' },
@@ -15,6 +16,8 @@ export const groups: { id: Group; blurb: string }[] = [
   { id: 'Kin', blurb: 'Family bonds and the protection of relatives.' },
 ];
 const I = (id: string, name: string, group: Group, means: string, ...lookFor: string[]): Ingredient => ({ id, name, group, means, lookFor });
+/** Named in later papers that use the 48-ingredient framework, but not confirmed against the paper's Table 1. Placement is mine. */
+const R = (...a: Parameters<typeof I>): Ingredient => ({ ...I(...a), status: 'reported' });
 export const ingredients: Ingredient[] = [
   I('hunger', 'Hunger', 'Self', 'The pull toward food when the body needs it.', 'Food, feasts or scarcity are described', 'A character acts to get something to eat'),
   I('thirst', 'Thirst', 'Self', 'The pull toward water or drink.', 'Drought, a spring, a longed-for drink', 'A character’s behaviour is shaped by needing water'),
@@ -57,6 +60,10 @@ export const ingredients: Ingredient[] = [
   I('romantic-jealousy', 'Romantic jealousy', 'Mating', 'Fear of losing a partner to a rival, or of betrayal.', 'A rival, suspicion, deceit in love', 'A character guards, suspects or is crushed by a partner’s disloyalty'),
   I('sexual-jealousy', 'Sexual jealousy', 'Mating', 'Distress at a partner’s sexual infidelity.', 'Adultery discovered or feared', 'A character’s reaction centres on sexual betrayal'),
   I('sexual-disgust', 'Sexual disgust', 'Mating', 'Revulsion at unwanted or violating sexual contact.', 'Assault, unwanted advances', 'A character recoils from sexual violation'),
+  R('affiliation', 'Affiliation', 'Cooperation', 'The wish to belong, be close to others and be accepted.', 'Seeking company, wanting to be included', 'Loneliness or exclusion is felt as a pain'),
+  R('explanation', 'Explanation-seeking', 'Self', 'Wanting to understand why something happens, not merely that it does.', 'A character asks “why” and pursues causes', 'Theories, investigations or explanations are offered and weighed'),
+  R('parental-protection', 'Parental protection', 'Kin', 'Guarding one’s children from harm.', 'A parent shields a child from danger', 'Risk is taken on for a child’s safety'),
+  R('parental-investment', 'Parental investment', 'Kin', 'Giving time, resources and effort to raise a child.', 'Feeding, teaching, providing, saving for a child', 'A parent’s long effort is directed at a child’s future'),
   I('kin-disgust', 'Kin sexual disgust', 'Kin', 'Aversion to sex with close relatives.', 'Incest as a taboo or horror', 'A character is repelled by a family sexual relationship'),
   I('parental-care', 'Parental care', 'Kin', 'Protecting and nurturing one’s children.', 'A parent shielding, feeding or sacrificing for a child', 'A character puts a child’s needs first'),
   I('familial-love', 'Familial love', 'Kin', 'Affection and duty toward relatives.', 'Siblings, grandparents, family loyalty', 'A character acts for a family member’s sake'),

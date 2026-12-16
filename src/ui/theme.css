@@ -61,3 +61,5 @@ nav a>span[aria-hidden]{font:1.35rem/1 var(--serif)}.bar button,.stage+small+but
 .sent:hover{background:color-mix(in srgb,var(--accent) 15%,transparent)}
 .sent.on{background:color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 0 1px var(--accent)}
 .sent:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+.ing{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem;padding:.7rem 0}.ing small,.ing span{color:var(--muted)}

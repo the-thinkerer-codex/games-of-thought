@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { db, type Doc, type Encounter } from '../../core/db';
+import { go as navigate } from '../../core/router';
 import { ask, getKey } from '../../core/ai';
 import { useAsk } from '../../ui/assist';
 import { Head } from '../../ui/kit';
@@ -23,10 +24,11 @@ function Picker({ picks, set }: { picks: Record<string, number>; set: (p: Record
   const toggle = (id: string) => { const p = { ...picks }; if (p[id]) delete p[id]; else if (n < MAX_PICKS) p[id] = 3; set(p); };
   const match = (i: Ingredient) => !q.trim() || (i.name + ' ' + i.means).toLowerCase().includes(q.trim().toLowerCase());
   return <div><label className="field"><span>What drives this moment? Choose up to {MAX_PICKS} ingredients ({n} chosen)</span><input placeholder="Search ingredients, e.g. fear, friend, rival" value={q} onChange={e => setQ(e.target.value)} /></label>
+    <p className="muted"><small>* named in later papers on the framework but not confirmed against its Table 1. See Learn.</small></p>
     {groups.map(g => { const list = inGroup(g.id).filter(match); if (!list.length) return null;
       return <details key={g.id} open={!!q.trim() || list.some(i => picks[i.id])}><summary><b>{g.id}</b> <small className="muted">{g.blurb}</small></summary>
-        <div>{list.map(i => <button key={i.id} className={'chip' + (picks[i.id] ? ' on' : '')} aria-pressed={!!picks[i.id]} title={i.means} disabled={!picks[i.id] && n >= MAX_PICKS} onClick={() => toggle(i.id)}>{i.name}</button>)}</div></details>; })}
-    {n > 0 && <ul className="rows">{Object.keys(picks).map(id => { const i = byId(id)!; return <li key={id}><div className="row"><b>{i.name}</b><span>{i.means}</span>
+        <div>{list.map(i => <button key={i.id} className={'chip' + (picks[i.id] ? ' on' : '')} aria-pressed={!!picks[i.id]} title={i.means} disabled={!picks[i.id] && n >= MAX_PICKS} onClick={() => toggle(i.id)}>{i.name}{i.status ? ' *' : ''}</button>)}</div></details>; })}
+    {n > 0 && <ul className="rows">{Object.keys(picks).map(id => { const i = byId(id)!; return <li key={id}><div className="ing"><b>{i.name}</b><span>{i.means}</span>
       <label className="field"><span>How strong is it here?</span><select value={picks[id]} onChange={e => set({ ...picks, [id]: +e.target.value })}>{[1, 2, 3, 4].map(k => <option key={k} value={k}>{k} · {INTENSITY[k]}</option>)}</select></label></div></li>; })}</ul>}</div>;
 }
 
@@ -37,7 +39,7 @@ export function BookSession({ e, update }: { e: Encounter; update: Upd }) {
   useEffect(() => { db.encounters.where('game').equals('psychodrama').toArray().then(l => { const s = new Set<string>(); for (const x of l) if (x.data.bookId === e.data.bookId) for (const r of Object.values<any>(x.data.readings ?? {})) if (r.who?.trim()) s.add(r.who.trim()); setNames([...s].sort()); }); }, [e.data.bookId]);
   const list = useMemo(() => doc ? passages(sectionText(doc.text, doc.sections, ch)) : [], [doc, ch]);
   useEffect(() => { if (doc && !e.data.chTitle) update({ title: `${doc.title}: ${doc.sections[ch]?.title ?? ''}`.trim(), data: { chTitle: doc.sections[ch]?.title ?? '' } }); }, [doc]);
-  const ai = useAsk();
+  const ai = useAsk(), [busy, setBusy] = useState(false);
   if (doc === undefined) return <p className="muted">Opening the book…</p>;
   if (!doc) return <p>This book was removed from the device, so its text is gone. Your readings are still saved. <a href="#/psychodrama">Back</a></p>;
   if (!list.length) return <><Head title={doc.title} line={doc.sections[ch]?.title ?? ''} /><p>This section has no readable passages. <a href={`#/psychodrama/book?b=${doc.id}`}>Choose another</a>.</p></>;
@@ -74,5 +76,8 @@ export function BookSession({ e, update }: { e: Encounter; update: Upd }) {
         {pi < list.length - 1 && <button className="primary" onClick={() => go(pi + 1)}>Next passage →</button>}</div>
       {getKey() && <small>A second reading sends only this passage (up to 1,600 characters), your reading and the ingredient names to Groq, using your key. It is unverified and may be wrong; weigh it against the text.</small>}
       <p role="status">{ai.busy ? 'Thinking…' : ''}</p><p role="alert">{ai.error}</p>{r.ai && <p className="reply" style={{ whiteSpace: 'pre-wrap' }}>{r.ai}</p>}</section>}
+    <section className="room"><h3>Delete</h3><div className="bar">
+      <button disabled={!readings[pi]} onClick={() => { if (confirm('Delete your reading of this passage? This cannot be undone.')) { const { [pi]: _gone, ...rest } = readings; update({ data: { readings: rest } }); } }}>Delete my reading of this passage</button>
+      <button disabled={busy} onClick={async () => { if (!confirm(`Delete all ${Object.keys(readings).length} of your readings in this section? This cannot be undone. The book itself is kept.`)) return; setBusy(true); await new Promise(r => setTimeout(r, 800)); await db.encounters.delete(e.id); navigate('/psychodrama'); }}>Delete this whole section’s readings</button></div></section>
     <p className="muted"><small>Passage text from Project Gutenberg. Ingredients: {'Dubourg, Thouzeau, Baumard and colleagues (2026), Psychological Review'}. This is a reading aid, not a diagnosis of anyone.</small></p></>;
 }

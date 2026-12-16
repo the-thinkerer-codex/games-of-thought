@@ -234,7 +234,7 @@ import { vignettes, gradePick } from '../src/games/psychodrama/primer';
 import { aggregate, topN } from '../src/games/psychodrama/profile';
 describe('psychodrama: framework, book parsing and profiles', () => {
   it('has a clean ingredient list', () => {
-    expect(ING.length).toBe(44); expect(new Set(ING.map(i => i.id)).size).toBe(44);
+    expect(ING.filter(i => !i.status).length).toBe(44); expect(ING.filter(i => i.status).length).toBe(4); expect(new Set(ING.map(i => i.id)).size).toBe(48);
     for (const i of ING) { expect(GR.some(g => g.id === i.group)).toBe(true); expect(i.means.length).toBeGreaterThan(10); expect(i.lookFor.length).toBeGreaterThanOrEqual(2); }
   });
   it('primer answers refer to real ingredients and grade sensibly', () => {
