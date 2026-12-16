@@ -6,6 +6,8 @@ import { Area, Head, Past, Session, open } from '../../ui/kit';
 import { Assist, useAsk } from '../../ui/assist';
 import { ask, getKey } from '../../core/ai';
 import { PyEditor, PyLessons } from './pylab';
+import { PathPlayer } from './pathplayer';
+import { paths, pathById } from './paths';
 import { cardFields, emptyCard, pythonSkeleton } from './modelcard';
 import { lessons } from './lessons';
 import { SYSTEM_PROMPT, buildPrompt, parseCandidates, rank, stash, toSeed, type Scored } from './curiosity';
@@ -108,7 +110,7 @@ function SourceCard({ s }: { s: Source }) {
 }
 function Sources() {
   const [docs, setDocs] = useState<Doc[]>([]); const [form, setForm] = useState({ title: '', author: '', licence: '', text: '', ok: false }); const [q, setQ] = useState(''); const [msg, setMsg] = useState('');
-  const load = () => db.docs.toArray().then(setDocs); useEffect(() => { load(); }, []);
+  const load = () => db.docs.toArray().then(l => setDocs(l.filter(d => d.kind !== 'book'))); useEffect(() => { load(); }, []);
   const add = async () => { const sections = sectionize(form.text); await db.docs.add({ id: uid(), title: form.title.trim(), author: form.author.trim(), licence: form.licence.trim(), note: '', text: form.text, sections, createdAt: Date.now() }); setForm({ title: '', author: '', licence: '', text: '', ok: false }); setMsg(`Added with ${sections.length} sections found.`); load(); };
   return <><Head title="Sources" line="Where ideas come from, what each source permits, and what was actually checked." /><a className="back" href="#/mathematized">← Back</a>
     <p>Only links and bibliographic facts are stored for published sources. Nothing is copied from them. Statuses say what was verified on the access date.</p>
@@ -155,6 +157,7 @@ function Home() {
   return <><Head title="Life Mathematized" line="Ordinary life is stranger than it looks. Ask, guess, model, test." />
     <Wonder p={pool[pick]} again={() => setPick(Math.floor(Math.random() * pool.length))} />
     <div className="bar"><a href="#/mathematized/curiosities">Curiosities from the wider world</a><a href="#/mathematized/network">Knowledge network</a><a href="#/mathematized/pylab">Python workshop</a><a href="#/mathematized/sources">Sources</a><button onClick={() => open('mathematized', { e: 'own' })}>Model something of your own</button></div>
+    {!searching && <section className="room"><h2>Guided paths</h2><p className="muted">Short steps, one idea each. Guess first, then see what the model says.</p><ul className="cards">{paths.map(g => <li key={g.id}><button className="card" onClick={() => open('mathematized', { e: 'path:' + g.id })}><b>{g.title}</b><span>{g.hook}</span><small>{g.screens.length} steps · {g.theme}</small></button></li>)}</ul></section>}
     <label className="field"><span>Search the questions</span><input value={q} onChange={e => setQ(e.target.value)} /></label>
     {searching ? <ul className="cards">{list.map(p => <Card key={p.id} p={p} />)}</ul> : themes.map(t => <section key={t} className="room"><h2>{t}</h2><p className="muted">{rooms[t] ?? ''}</p><ul className="cards">{phenomena.filter(p => p.theme === t).map(p => <Card key={p.id} p={p} />)}</ul></section>)}
     {searching && !list.length && <p className="muted">Nothing matches. Try a different word, or model something of your own.</p>}
@@ -215,12 +218,15 @@ export default function Mathematized({ route }: { route: Route }) {
   if (route.id === 'pylab') return <PyLessons lesson={route.q.get('l')} Chart={Chart} seeded={stash.take<string>(route.q.get('k'))} />;
   if (!route.id) return <Home />;
   const seed = () => {
-    const key = route.q.get('e'); const p = key ? phenomenonById(key) : undefined; if (!p && key !== 'own') return null;
+    const key = route.q.get('e'); const gp = key?.startsWith('path:') ? pathById(key.slice(5)) : undefined;
+    if (gp) return { game: 'mathematized', activity: 'Guided path', title: gp.title, data: { encounter: key, path: gp.id, step: 0, answers: {}, hints: {} } };
+    const p = key ? phenomenonById(key) : undefined; if (!p && key !== 'own') return null;
     const st = stash.take<ReturnType<typeof toSeed>>(route.q.get('k'));
     const s = p?.sim ? simById(p.sim) : undefined;
     return { game: 'mathematized', activity: p?.theme ?? 'Own model', title: p?.title ?? st?.title ?? route.q.get('t') ?? 'My own phenomenon', data: { encounter: key, ...(st ? { question: st.question, variables: st.variables, curiosity: st.curiosity, seedNotes: st.seedNotes } : {}), question: st?.question ?? p?.question ?? (route.q.get('t') ? `What could be modelled in “${route.q.get('t')}”? Name a quantity, how it changes, and what limits it.` : ''), ...(route.q.get('s') ? { curiosity: { title: route.q.get('t'), url: route.q.get('s'), licence: 'CC BY-SA 4.0 (Wikipedia)' } } : {}), params: s ? defaults(s) : Object.fromEntries(legacy[key!]?.sliders.map(x => [x[0], x[5]]) ?? []), conclusion: '' } };
   };
   return <Session key={route.id} id={route.id} seed={seed}>{(e, update) => {
+    if (e.data.path) { const gp = pathById(e.data.path); if (gp) return <><Head title={gp.title} line={`Guided path · ${gp.theme}`} /><PathPlayer path={gp} data={e.data} update={update} Chart={Chart} Grid={Grid} /></>; }
     const p = phenomenonById(e.data.encounter), ps = p?.sim ? simById(p.sim) : undefined, lg = legacy[e.data.encounter];
     const thought = ['variables', 'assumptions', 'model', 'conjecture', 'physics'].filter(k => e.data[k]?.trim()).length >= 2;
     const rel = p ? related(p) : [];

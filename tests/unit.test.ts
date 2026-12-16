@@ -196,3 +196,71 @@ describe('model card and python bridge', () => {
     expect(toOutPy(null)).toEqual({});
   });
 });
+
+import { trafficPath, compareGuess, gradeNumber, jamsAt, checkProgram, parseChecks, hasBlanks } from '../src/games/mathematized/paths';
+import { traffic as nasch } from '../src/games/mathematized/sims';
+describe('guided path: traffic', () => {
+  it('compares guesses plainly', () => {
+    expect(compareGuess(2, 2.1).close).toBe(true);
+    expect(compareGuess(5, 1.87).text).toMatch(/too high/); expect(compareGuess(0.5, 2).text).toMatch(/too low/);
+  });
+  it('has well-formed screens and a valid answer key', () => {
+    for (const s of trafficPath.screens) { expect(s.id).toBeTruthy(); if (s.t === 'choice') { expect(s.correct).toBeLessThan(s.options.length); if (!s.predict) s.options.forEach(o => expect(o.feedback).toBeTruthy()); } }
+    expect(new Set(trafficPath.screens.map(s => s.id)).size).toBe(trafficPath.screens.length);
+  });
+  it('truths the screens rely on really hold in the model', () => {
+    const g = (id: string) => trafficPath.screens.find(s => s.id === id) as any;
+    expect(g('speed').truth()).toBeGreaterThan(1.5); expect(g('speed').truth()).toBeLessThan(2.3);
+    expect(g('twist').truth()).toBeGreaterThan(4);
+    expect(jamsAt({ d: 0.4, v: 5, p: 0, seed: 7 })).toBe(true); expect(jamsAt({ d: 0.1, v: 5, p: 0, seed: 7 })).toBe(false);
+    expect(g('perfect').goal.test({ d: 0.4, v: 5, p: 0.2, seed: 7 })).toBe(false);
+    const c = g('critical'); expect(gradeNumber(c, 0.17).ok).toBe(true); expect(gradeNumber(c, 0.1).ok).toBe(false); expect(gradeNumber(c, 0.1).text).toBe(c.low); expect(gradeNumber(c, 0.4).text).toBe(c.high);
+    // with perfect drivers, everything runs free at or below 1/(vmax+1) and stalls well above it
+    for (const k of [1, 2, 3, 4, 5]) { expect(nasch(0.16, 5, 0, k).stopped).toBe(0); expect(nasch(0.4, 5, 0, k).stopped).toBeGreaterThan(0); }
+  });
+  it('a jam drifts backward while cars move forward', () => {
+    const o = nasch(0.3, 5, 0.2, 7), L = 120, row = (t: number) => o.hist[t].map(v => (v === 0 ? 1 : 0));
+    let best = 0, bestScore = -1; const lag = 15;
+    for (let s = -20; s <= 20; s++) { let sc = 0; for (let t = 50; t < 90; t++) { const a = row(t), b = row(t + lag); for (let i = 0; i < L; i++) sc += a[i] * b[(i + s + L) % L]; } if (sc > bestScore) { bestScore = sc; best = s; } }
+    expect(best).toBeLessThan(0);
+  });
+  it('check program parsing', () => { expect(parseChecks('x\nCHECKS 101\n', 3)).toEqual([true, false, true]); expect(parseChecks('CHECKS 10', 3)).toBeNull(); expect(hasBlanks('a ___ b')).toBe(true); expect(checkProgram([{ label: 'a', expr: '1==1' }])).toContain('CHECKS'); });
+});
+
+import { readFileSync as rf } from 'node:fs';
+import { parseGutenberg, passages, sentences, sectionText } from '../src/games/psychodrama/book';
+import { ingredients as ING, byId as ingById, groups as GR } from '../src/games/psychodrama/ingredients';
+import { vignettes, gradePick } from '../src/games/psychodrama/primer';
+import { aggregate, topN } from '../src/games/psychodrama/profile';
+describe('psychodrama: framework, book parsing and profiles', () => {
+  it('has a clean ingredient list', () => {
+    expect(ING.length).toBe(44); expect(new Set(ING.map(i => i.id)).size).toBe(44);
+    for (const i of ING) { expect(GR.some(g => g.id === i.group)).toBe(true); expect(i.means.length).toBeGreaterThan(10); expect(i.lookFor.length).toBeGreaterThanOrEqual(2); }
+  });
+  it('primer answers refer to real ingredients and grade sensibly', () => {
+    for (const v of vignettes) { expect(v.accept).toContain(v.primary); v.accept.forEach(a => expect(ingById(a)).toBeTruthy()); }
+    expect(gradePick(vignettes[0], ['hunger'])).toBe('primary'); expect(gradePick(vignettes[2], ['parental-care'])).toBe('accepted'); expect(gradePick(vignettes[0], ['humor'])).toBe('other');
+  });
+  const raw = rf(new URL('./fixtures/unsigned-letter.txt', import.meta.url), 'utf8');
+  it('strips the Gutenberg wrapper, reads metadata and finds real chapters, not the contents list', () => {
+    const b = parseGutenberg(raw);
+    expect(b.title).toBe('The Unsigned Letter'); expect(b.author).toBe('A. Test Fixture');
+    expect(b.body).not.toMatch(/PROJECT GUTENBERG/i); expect(b.body).not.toContain('License text');
+    expect(b.sections.map(s => s.title)).toEqual(['CHAPTER I.', 'CHAPTER II.', 'CHAPTER III.']);
+  });
+  it('splits a chapter into passages and sentences', () => {
+    const b = parseGutenberg(raw), t = sectionText(b.body, b.sections, 1), ps = passages(t);
+    expect(ps.length).toBeGreaterThan(2); expect(ps[0]).not.toMatch(/^CHAPTER/); ps.forEach(p => expect(p.length).toBeLessThan(2600));
+    expect(sentences('Mr. Brown arrived. He sat down!').length).toBe(2);
+  });
+  it('falls back to parts when there are no chapter headings', () => {
+    const plain = 'Once upon a time.\n\n'.repeat(3000); expect(parseGutenberg(plain).sections.length).toBeGreaterThan(2);
+  });
+  it('builds a character profile from locked readings only', () => {
+    const enc = (ch: number, readings: any) => ({ data: { bookId: 'b1', ch, chTitle: 'C' + ch, readings } });
+    const ps = aggregate([enc(0, { 0: { who: 'Marta', picks: { curiosity: 4, 'parental-care': 1 }, locked: true }, 1: { who: 'Marta', picks: { envy: 4 }, locked: false } }), enc(1, { 0: { who: ' marta ', picks: { curiosity: 2 }, locked: true }, 1: { who: 'Anselm', picks: { anger: 3 }, locked: true } }), { data: { bookId: 'other', readings: { 0: { who: 'Marta', picks: { hunger: 4 }, locked: true } } } }], 'b1');
+    const m = ps.find(p => p.name === 'Marta')!;
+    expect(m.passages).toBe(2); expect(m.weights.curiosity).toBe(6); expect(m.weights.envy).toBeUndefined(); expect(m.weights.hunger).toBeUndefined();
+    expect(topN(m, 1)[0][0]).toBe('curiosity'); expect(m.byGroup.Self).toBe(6); expect(m.byChapter.length).toBe(2); expect(ps.length).toBe(2);
+  });
+});

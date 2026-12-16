@@ -1,30 +1,28 @@
-import type { ReactElement } from 'react';
+import { Past, Session, Head, open } from '../../ui/kit';
 import type { Route } from '../../core/router';
-import { Area, Head, Past, Session, open } from '../../ui/kit';
-import { Assist } from '../../ui/assist';
+import { CaseList, CaseSession, caseSeed } from './legacy';
 import { cases } from './cases';
+import { BookPage, Library, useBooks } from './books';
+import { BookSession } from './reader';
+import { Characters, Guide, Primer } from './extras';
 
 export default function Psychodrama({ route }: { route: Route }) {
-  if (!route.id) return <><Head title="The Psychodrama" line="Entering the minds of fictional characters." />
-    <p className="muted">Understand the character, examine the psychology, and never mistake an interpretation for the whole truth. Cases reveal the plot.</p>
-    <ul className="rows">{cases.map(c => <li key={c.id}><button className="row" onClick={() => open('psychodrama', { c: c.id })}><b>{c.character}</b><span>{c.author}, {c.work}</span></button></li>)}</ul><Past game="psychodrama" heading="Your interpretations" /></>;
-  const seed = () => { const c = cases.find(x => x.id === route.q.get('c')); return c ? { game: 'psychodrama', activity: `${c.author}, ${c.work}`, title: c.character, data: { case: c, stage: 0 } } : null; };
-  return <Session key={route.id} id={route.id} seed={seed}>{(e, update) => {
-    const c: (typeof cases)[number] = e.data.case, stage: number = e.data.stage;
-    const field = (k: string, label: string, hint?: string) => <Area label={label} hint={hint} value={e.data[k]} onChange={v => update({ data: { [k]: v } })} />;
-    const stages: [string, ReactElement][] = [
-      ['The Case', <><p>{c.synopsis}</p>{c.quote && <blockquote>“{c.quote}”</blockquote>}<p className="muted">{c.context}</p></>],
-      ['First Impressions', field('first', 'Your first interpretation', 'What might this character really want?')],
-      ['Deeper Examination', <>{c.questions.map((q, i) => <div key={q}>{field('q' + i, q)}</div>)}
-        {([['What the text establishes', c.established], ['What can reasonably be inferred', c.inferred], ['What remains speculative', c.speculative]] as const).map(([h, l]) => <details key={h}><summary>{h}</summary><ul>{l.map(x => <li key={x}>{x}</li>)}</ul></details>)}</>],
-      ['Alternative Readings', <>{c.readings.map(([n, t]) => <p key={n}><b>{n}.</b> {t}</p>)}{field('against', 'Which reading most threatens yours, and what in the text supports it?')}</>],
-      ['Psychological Lenses', <><p className="muted">Lenses suggest; they do not diagnose. Each leaves something out.</p>{c.lenses.map(([n, t]) => <p key={n}><b>{n}.</b> {t}</p>)}{field('lens', 'Which lens illuminates, and which distorts?')}</>],
-      ['Reconsideration', <>{e.data.first && <blockquote>{e.data.first}</blockquote>}{field('second', 'What would you now revise, defend or abandon?')}</>],
-      ['Literary Reflection', <><blockquote>{c.closing}</blockquote>{field('literary', 'What does this predicament reveal?')}
-        <Assist data={e.data} update={update} actions={[{ label: 'Discuss my reading', prompt: `Discuss my reading of ${c.character} in ${c.work} by ${c.author}. Separate what the text establishes from inference and speculation, offer rival readings, and do not diagnose.\n\nFirst: ${e.data.first ?? ''}\nRevised: ${e.data.second ?? ''}\nReflection: ${e.data.literary ?? ''}` }, { label: 'Argue against me', prompt: `Make the strongest textual case against my interpretation of ${c.character} in ${c.work} by ${c.author}. Mark speculation, invent no quotations, do not diagnose. My reading: ${[e.data.first, e.data.second].filter(Boolean).join(' / ')}` }]} /></>],
-    ];
-    return <><Head title={c.character} line={`${c.work} · ${c.author} · ${c.year}`} />
-      {stages.slice(0, stage + 1).map(([name, body]) => <section key={name}><h2>{name}</h2>{body}</section>)}
-      {stage < stages.length - 1 && <div className="bar"><button className="primary" onClick={() => update({ data: { stage: stage + 1 } })}>Continue: {stages[stage + 1][0]}</button><small>Or stop here. A brief encounter is complete too.</small></div>}</>;
-  }}</Session>;
+  const [books, reload] = useBooks();
+  if (route.id === 'guide') return <Guide />;
+  if (route.id === 'book') return <BookPage id={route.q.get('b') ?? ''} />;
+  if (route.id === 'characters') return <Characters bookId={route.q.get('b') ?? ''} />;
+  if (!route.id) return <><Head title="The Psychodrama" line="Reading the motives behind a character’s moves." />
+    <p>Bring a classic you are reading. Read it in passages, name what is moving each character using the Motivational-Ingredient Framework, back it with lines from the text, and watch each character’s profile grow across the book.</p>
+    <div className="bar"><button className="primary" onClick={() => open('psychodrama', { m: 'primer' })}>New to the framework? Practise first</button><a className="chip" href="#/psychodrama/guide">The framework</a></div>
+    <Library books={books} reload={reload} />
+    <details><summary>Earlier case studies ({cases.length})</summary><CaseList /></details>
+    <Past game="psychodrama" heading="Your readings" /></>;
+  const seed = () => {
+    const b = route.q.get('b'), ch = route.q.get('ch');
+    if (b && ch !== null) return { game: 'psychodrama', activity: 'Book reading', title: 'Reading', data: { mode: 'book', bookId: b, ch: +ch, p: 0, readings: {} } };
+    if (route.q.get('m') === 'primer') return { game: 'psychodrama', activity: 'Practice', title: 'Practice with the ingredients', data: { mode: 'primer', i: 0, ans: {} } };
+    return null;
+  };
+  return <Session key={route.id} id={route.id} seed={route.q.get('c') ? () => caseSeed(route) : seed}>{(e, update) =>
+    e.data.mode === 'book' ? <BookSession e={e} update={update} /> : e.data.mode === 'primer' ? <Primer e={e} update={update} /> : <CaseSession e={e} update={update} />}</Session>;
 }

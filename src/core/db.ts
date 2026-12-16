@@ -12,7 +12,7 @@ export interface Word {
   recall?: { strength: number; last: number };
 }
 /** A document the user supplied for the Life Mathematized source pathway (e.g. their own lawful copy). Stays on this device. */
-export interface Doc { id: string; title: string; author: string; licence: string; note: string; text: string; sections: { title: string; start: number }[]; createdAt: number }
+export interface Doc { id: string; kind?: string; title: string; author: string; licence: string; note: string; text: string; sections: { title: string; start: number }[]; createdAt: number }
 export class GotDB extends Dexie {
   encounters!: Table<Encounter, string>;
   words!: Table<Word, string>;

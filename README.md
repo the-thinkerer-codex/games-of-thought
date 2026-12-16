@@ -50,3 +50,21 @@ Restore merges and never overwrites.
 - **Python workshop** (`#/mathematized/pylab`): six lessons, plus an editor inside each notebook (saved and backed up). Python (Pyodide) runs in the browser in a separate thread, stops after 20 s, and works offline after the first use (about 12 MB, kept in its own `py-runtime` cache).
 - Pyodide is self-hosted from `dist/pyodide-v<version>/` (copied by `vite.config.ts` from `node_modules/pyodide`), not precached.
 - Tests: 52 unit (plus a real-Python test of the lessons), 80 browser checks.
+
+## v0.5 changes: guided paths
+
+- **Guided paths** (Life Mathematized home → Guided paths). Short sequences of single-idea screens: hook, predict, explore, check, guess, work it out, write the rule in Python. Wrong answers get specific explanations, hints come in levels, and nothing is a dead end (a try or two unlocks "Show me the answer").
+- First exemplar: **Why does traffic jam with no accident?** (9 steps). Every claim in it is checked against the simulation in the unit tests, including that jams drift backward and that perfect drivers still jam above about 1/(top speed + 1).
+- The code step is graded by real Python in the browser (Pyodide). Only hand-written items are ever graded; AI output is never an answer key.
+- Progress is saved as an ordinary encounter (game `mathematized`, activity "Guided path"), so it is included in backup and restore. No schema change.
+- Paths are defined in `src/games/mathematized/paths.ts`; the player is `pathplayer.tsx`. Adding a path means adding a `Path` object.
+- Tests: 58 unit (including real-Python grading) and 93 browser checks (including a full run through the path, reload persistence, 360px width and keyboard selection).
+
+## v0.6 changes: the Psychodrama, rebuilt around books and the Motivational-Ingredient Framework
+
+- **Bring a book.** Upload a Project Gutenberg `.txt` or `.html` file (not EPUB). The licence header and footer are stripped for reading, chapters are detected (or the book is split into parts), and the text stays on this device (stored in the `docs` table with `kind: 'book'`, so it is included in backups).
+- **Read in passages.** Tap the sentences that carry your evidence, name who is moved, choose up to three ingredients with a strength, say why, then lock the reading. After locking: a cue self-check, what cuts against your reading, a rival ingredient, and an optional second reading from Groq (sends only that passage; labelled AI-generated and unverified).
+- **Character profiles** build across the whole book from your locked readings only: ingredient weights, group balance, how a character shifts by section, and what you have never named for them.
+- **Framework guide and practice primer** (11 original vignettes with obvious cues, each graded as "one defensible reading").
+- The earlier case studies remain, under "Earlier case studies", and old encounters still open.
+- **Framework source and caveat.** Dubourg, Thouzeau, Beuchot, Bonard, Boyer, Chevallier, Clasen, … & Baumard (2026), *Carving Stories at Their Natural Joints*, Psychological Review. Names and groups follow the authors' April 2025 preprint (44 ingredients); the published paper has 48 and its four additions are not yet included. Definitions and cues are original wording. Edit `src/games/psychodrama/ingredients.ts` to complete the list.
