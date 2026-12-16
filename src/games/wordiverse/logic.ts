@@ -120,7 +120,9 @@ export function pickDevices(n: number, opt: { focus?: string; tierMax?: number; 
 export function makeChallenge(words: { term: string; definition: string }[], opt: Choice = {}, rnd = Math.random) {
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
   const l = levels[opt.level ?? 'Stretching'];
-  const chosen = leastFirst(words, w => opt.wordUse?.[w.term] ?? 0, l.words, rnd);
+  // Entries that are really the meaning half of a reversed card are never offered as words to use.
+  const rev = findReversed(words.map(w => [w.term, w.definition]), 0, 1); const clean = words.filter((_, i) => !rev.has(i));
+  const chosen = leastFirst(clean.length >= l.words ? clean : words, w => opt.wordUse?.[w.term] ?? 0, l.words, rnd);
   const devices = pickDevices(l.devices, { focus: opt.focus, tierMax: l.tier, use: opt.deviceUse }, rnd);
   return { words: chosen.map(w => ({ term: w.term, definition: w.definition })), devices, theme: pick(themes), form: pick(forms), constraint: l.constraint ? pick(constraints) : '' };
 }

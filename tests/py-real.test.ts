@@ -2,6 +2,7 @@ import { loadPyodide } from 'pyodide';
 import { test, expect } from 'vitest';
 import { lessons } from '../src/games/mathematized/lessons';
 import { pythonSkeleton } from '../src/games/mathematized/modelcard';
+import { trafficPath, checkProgram, parseChecks } from '../src/games/mathematized/paths';
 import { toOut } from '../src/games/mathematized/pyclient';
 test('lessons run in real Python', async () => {
   const py = await loadPyodide();
@@ -17,3 +18,9 @@ test('lessons run in real Python', async () => {
   let out = ''; py.setStdout({ batched: s => { out += s + '\n'; } });
   await py.runPythonAsync(r.code!); expect(out).toMatch(/Final values: \{'T': 2[0-9]\./);
 }, 120000);
+test('traffic code exercise: solution passes, wrong answers fail', async () => {
+  const py = await loadPyodide(); const c = trafficPath.screens.find(s => s.t === 'code') as any;
+  const grade = async (code: string) => { let out = ''; py.setStdout({ batched: s => { out += s + '\n'; } }); await py.runPythonAsync(code + checkProgram(c.checks), { globals: py.globals.get('dict')() }); return parseChecks(out, c.checks.length); };
+  expect(await grade(c.solution)).toEqual([true, true, true, true, true]);
+  const wrong = await grade(c.solution.replace('v + 1', 'v + 2').replace('vmax + 1', 'vmax')); expect(wrong!.some(x => !x)).toBe(true);
+}, 60000);
